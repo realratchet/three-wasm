@@ -1,5 +1,5 @@
 import { BufferPool } from "./buffer-pool.js";
-import { buildInfo, wasmBase64 } from "./generated/math-wasm.js";
+import { buildInfo, wasmBase64, simdWasmBase64 } from "./generated/math-wasm.js";
 
 const PAGE_BYTES = 65536;
 const MATRIX4_BYTES = 128;
@@ -8,6 +8,7 @@ const LIST_ENTRY_BYTES = 12;
 const config = Object.assign({
     matrix4Capacity: 262144, // 32 MiB of matrices
     sortedIndexBytes: 33554432,
+    particleBytes: 33554432,
     multiplyListCapacity: 65536 // 768 KiB of (target, a, b) pointer triples
 }, globalThis.__THREE_WASM_CONFIG__); // set before the first import
 
@@ -15,7 +16,8 @@ const STATIC_RESERVE = PAGE_BYTES; // static data must fit in the first page
 const matrix4Base = STATIC_RESERVE;
 const listBase = matrix4Base + config.matrix4Capacity * MATRIX4_BYTES;
 const sortedIndexBase = Math.ceil((listBase + config.multiplyListCapacity * LIST_ENTRY_BYTES) / 16) * 16;
-const reservedBytes = sortedIndexBase + config.sortedIndexBytes;
+const particleBase = Math.ceil((sortedIndexBase + config.sortedIndexBytes) / 16) * 16;
+const reservedBytes = particleBase + config.particleBytes;
 const pages = Math.ceil(reservedBytes / PAGE_BYTES);
 
 const memory = new WebAssembly.Memory({ initial: pages, maximum: pages }); // never grows: growing detaches retained views
@@ -28,7 +30,8 @@ function decodeBase64(text) {
     return bytes;
 }
 
-const { instance } = await WebAssembly.instantiate(decodeBase64(wasmBase64), { env: { memory } }); // top-level await so importers' module-level temporaries get slots
+const simd = WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0,1,5,1,96,0,1,123,3,2,1,0,10,22,1,20,0,253,12,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,11]));
+const { instance } = await WebAssembly.instantiate(decodeBase64(simd ? simdWasmBase64 : wasmBase64), { env: { memory } }); // top-level await so importers' module-level temporaries get slots
 const kernels = instance.exports;
 
 if (kernels.heapBase() > STATIC_RESERVE) {
@@ -113,6 +116,8 @@ const matrix4Pool = new SlotPool("Matrix4", matrix4Base, MATRIX4_BYTES, config.m
 
 const sortedIndexPool = new BufferPool(memory, sortedIndexBase, config.sortedIndexBytes);
 
+const particlePool = new BufferPool(memory, particleBase, config.particleBytes);
+
 const fallbacks = { // ops that ran in JS for lack of a WASM slot; benchmarks assert zero
     matrix4Multiply: 0
 };
@@ -121,10 +126,12 @@ function stats() {
 
     return {
         buildInfo,
+        simd,
         memoryBytes: memory.buffer.byteLength,
         reservedBytes,
         matrix4: matrix4Pool.stats(),
         sortedIndex: sortedIndexPool.stats(),
+        particles: particlePool.stats(),
         multiplyListCapacity: config.multiplyListCapacity,
         fallbacks: { ...fallbacks }
     };
@@ -132,4 +139,4 @@ function stats() {
 
 const listView = new Uint32Array(memory.buffer, listBase, config.multiplyListCapacity * 3);
 
-export { SLOT_PTR, SLOT_VIEW, buildInfo, config, fallbacks, kernels, listBase, listView, matrix4Pool, memory, sortedIndexPool, stats };
+export { SLOT_PTR, SLOT_VIEW, buildInfo, config, fallbacks, kernels, listBase, listView, matrix4Pool, memory, particlePool, sortedIndexPool, stats };

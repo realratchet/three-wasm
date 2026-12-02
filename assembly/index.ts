@@ -1,3 +1,6 @@
+export { particleLayout, particleAge, particleRebase, particleTick, particleWriteWorld, particleWriteInstances } from "./particles";
+import { sortedIndexVertexKeys } from "./sorted-index-keys";
+
 export function heapBase(): usize { // first byte past static data
     return __heap_base;
 }
@@ -231,11 +234,7 @@ export function sortedIndexSort(keys: usize, order: usize, scratch: usize, count
 export function sortedIndexApply(ptr: usize, cameraX: f32, cameraY: f32, cameraZ: f32, entering: bool): bool {
     const state = changetype<SortedIndexState>(ptr);
     const count = state.count, vertexCount = state.vertexCount, positions = state.positions, triangles = state.triangles, source = state.source, vertexKeys = state.vertexKeys, keys = state.keys, order = state.order, scratch = state.scratch, indices = state.indices;
-    for (let i = 0; i < vertexCount; i++) {
-        const position = positions + <usize>(i * 12), x: f32 = load<f32>(position) - cameraX, y: f32 = load<f32>(position, 4) - cameraY, z: f32 = load<f32>(position, 8) - cameraZ;
-        const dx = <f64>x, dy = <f64>y, dz = <f64>z, distance = <f32>(dx * dx + dy * dy + dz * dz);
-        setIndex(vertexKeys, i, distance >= 2147483648 || distance != distance ? i32.MIN_VALUE : <i32>nearest(distance));
-    }
+    sortedIndexVertexKeys(positions, vertexKeys, vertexCount, cameraX, cameraY, cameraZ);
     let min = i32.MAX_VALUE, max = i32.MIN_VALUE, unchanged = !entering;
     for (let i = 0; i < count; i++) {
         const offset = i * 3;
@@ -247,13 +246,34 @@ export function sortedIndexApply(ptr: usize, cameraX: f32, cameraY: f32, cameraZ
         if (key < min) min = key;
         if (key > max) max = key;
     }
-    for (let i = 1; i < count && unchanged; i++) {
-        const a = indexAt(order, i - 1), b = indexAt(order, i);
-        if (indexAt(keys, a) < indexAt(keys, b) || (indexAt(keys, a) == indexAt(keys, b) && a > b)) unchanged = false;
+    const stable = <f64>max - <f64>min < 2147483648;
+    let budget = count * 2, coherent = !entering && stable;
+    if (coherent && count > 1) {
+        let previousIndex = indexAt(order, 0), previous = indexAt(keys, previousIndex);
+        for (let i = 1; i < count; i++) {
+            const b = indexAt(order, i), key = indexAt(keys, b);
+            if (previous > key || previous == key && previousIndex < b) {
+                previousIndex = b; previous = key;
+                continue;
+            }
+            let j = i;
+            do {
+                setIndex(order, j--, previousIndex);
+                unchanged = false;
+                if (--budget == 0 || j == 0) break;
+                previousIndex = indexAt(order, j - 1); previous = indexAt(keys, previousIndex);
+            } while (previous < key || previous == key && previousIndex > b);
+            setIndex(order, j, b);
+            if (budget == 0) { coherent = false; break; }
+            previousIndex = indexAt(order, i); previous = indexAt(keys, previousIndex);
+        }
     }
-    if (!unchanged || <f64>max - <f64>min >= 2147483648) {
+    if (!coherent) {
         for (let i = 0; i < count; i++) setIndex(order, i, i);
-        sortedIndexSort(keys, order, scratch, count, <f64>max - <f64>min < 2147483648);
+        sortedIndexSort(keys, order, scratch, count, stable);
+        unchanged = false;
+    }
+    if (!unchanged) {
         for (let i = 0; i < count; i++) for (let vertex = 0; vertex < 3; vertex++) setIndex(indices, i * 3 + vertex, indexAt(source, indexAt(order, i) * 3 + vertex));
         return true;
     }

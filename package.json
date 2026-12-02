@@ -8,7 +8,8 @@
     ".": "./src/index.js",
     "./Matrix4": "./src/Matrix4.js",
     "./Euler": "./src/Euler.js",
-    "./SortedIndexBuffer": "./src/SortedIndexBuffer.js"
+    "./SortedIndexBuffer": "./src/SortedIndexBuffer.js",
+    "./Particles": "./src/Particles.js"
   },
   "scripts": {
     "build": "node scripts/build.mjs",

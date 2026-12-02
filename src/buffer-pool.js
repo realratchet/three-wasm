@@ -14,9 +14,16 @@ class BufferPool {
 
     allocate(bytes) {
 
+        const block = this.tryAllocate(bytes);
+        if (!block) throw new Error(`three-wasm: sorted index storage exhausted (${this.liveBytes}/${this.capacity} bytes)`);
+        return block;
+    }
+
+    tryAllocate(bytes) {
+
         bytes = Math.max(16, Math.ceil(bytes / 16) * 16);
         const index = this.free.findIndex(block => block.bytes >= bytes);
-        if (index < 0) throw new Error(`three-wasm: sorted index storage exhausted (${this.liveBytes}/${this.capacity} bytes)`);
+        if (index < 0) return null;
 
         const free = this.free[index], block = { ptr: free.ptr, bytes, views: 0, isReleased: false };
         free.ptr += bytes; free.bytes -= bytes;
