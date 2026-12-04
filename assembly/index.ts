@@ -1,4 +1,10 @@
+export { preparePawnMatrices } from "./pawn-matrices";
+export { bspQuery } from "./bsp-collision";
+export { staticMeshQuery, collisionActorSweep, worldCollisionNext } from "./static-mesh-collision";
+export { terrainSweep } from "./terrain-collision";
 export { particleLayout, particleAge, particleRebase, particleTick, particleWriteWorld, particleWriteInstances } from "./particles";
+export { pawnBounds, pawnPrimitiveSphere } from "./pawn-bounds";
+export { samplePawnPose, composePawnPose } from "./pawn-pose";
 import { sortedIndexVertexKeys } from "./sorted-index-keys";
 
 export function heapBase(): usize { // first byte past static data

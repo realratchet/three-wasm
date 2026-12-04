@@ -9,7 +9,12 @@
     "./Matrix4": "./src/Matrix4.js",
     "./Euler": "./src/Euler.js",
     "./SortedIndexBuffer": "./src/SortedIndexBuffer.js",
-    "./Particles": "./src/Particles.js"
+    "./Particles": "./src/Particles.js",
+    "./PawnPose": "./src/PawnPose.js",
+    "./PawnMatrices": "./src/PawnMatrices.js",
+    "./BspCollision": "./src/BspCollision.js",
+    "./TerrainCollision": "./src/TerrainCollision.js",
+    "./StaticMeshCollision": "./src/StaticMeshCollision.js"
   },
   "scripts": {
     "build": "node scripts/build.mjs",

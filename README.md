@@ -36,6 +36,17 @@ npm run bench:euler   # stock vs lazy Euler, same three/src build
 - Measured: a bone quaternion write takes 28 ns instead of 99 ns, and a 40-pawn × 64-bone `AnimationMixer` + `updateMatrixWorld` frame is about 23% faster per bone. The worst case, reading `rotation` after every write, is about 20% slower. See [docs/benchmarks.md](docs/benchmarks.md).
 - No WASM is involved. A WASM `slerpFlat` was measured and rejected for now: an exact version (importing JS `Math`) is 19% slower, and the faster one uses AssemblyScript trig, which is not bit-exact in f64.
 
+## Pawn pose and bounds
+
+`three-wasm/PawnPose` provides batched interpolation, CPU skinning matrices, and render bounds for lineage-js. The mixer advances actions and accumulates normal or additive weights in Three. It sends supported linear vector and quaternion channels to Wasm when a CPU pose is needed. The single-clip GPU path still samples its atlas, and the mixer still resolves deferred bones on demand.
+
+- Track descriptors and sampled values use an action-owned block. Uncaching the action, clip, or root releases it. A weak cache shares immutable keyframe data across actions. That data is reclaimed when its tracks and remaining users become unreachable.
+- A skeleton owns its pose block while its active bone list is current. Changing that list or disposing the skeleton releases the block. The kernel uses existing Matrix4 memory slots for hierarchy locals and reads the current inverse matrices.
+- A renderable owns its mesh bounds block until invalidation or detach. Primitive spheres use a shared scratch result and read the geometry sphere on every call.
+- `pawnPoseBytes` configures the shared arena before import and defaults to 32 MiB. Exhaustion leaves the affected calculation on the existing JS path. `stats().pawnPose` exposes kernel call counts.
+
+From the lineage-js checkout, run `node ../lineage2-tools/tools/check-pawn-pose-wasm.mjs` after rebuilding the Wasm module. It checks sparse samples and skinning hierarchies, mixed action scheduling, render bounds and primitive-sphere rounding.
+
 ## Using it in lineage-js (not applied)
 
 three's package entry is a pre-bundled file, so substituting `Matrix4` means building three from `src/`. For an **isolated prototype build**:

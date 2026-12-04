@@ -7,6 +7,7 @@ class BufferPool {
         this.capacity = capacity;
         this.liveBytes = 0;
         this.highWater = 0;
+        this.generation = 0;
         this.registry = new FinalizationRegistry(block => {
             if (--block.views === 0) this.release(block);
         });
@@ -45,6 +46,7 @@ class BufferPool {
 
         if (block.isReleased) return;
         block.isReleased = true;
+        this.generation++;
         this.liveBytes -= block.bytes;
         let index = 0;
         while (index < this.free.length && this.free[index].ptr < block.ptr) index++;
